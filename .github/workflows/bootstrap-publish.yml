@@ -16,6 +16,7 @@ jobs:
   publish:
     name: Publish @beginningdb/cli@0.1.0
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: release
 
     steps:
@@ -73,22 +74,29 @@ jobs:
       - name: Verify registry package, provenance, signatures, and binaries
         run: |
           attempt=1
-          while [ "${attempt}" -le 12 ]; do
+          while [ "${attempt}" -le 120 ]; do
             if npm view @beginningdb/cli@0.1.0 --json >/tmp/published.json 2>/dev/null; then
               break
             fi
             sleep 5
             attempt=$((attempt + 1))
           done
+          test -s /tmp/published.json
           node -e '
             const value = require("/tmp/published.json");
             if (value.name !== "@beginningdb/cli" || value.version !== "0.1.0") process.exit(1);
             if (value.license !== "Apache-2.0" || !value.dist?.integrity || !value.dist?.tarball) process.exit(1);
             if (!value.dist?.attestations?.url || !value.dist?.attestations?.provenance?.predicateType) process.exit(1);
           '
-          prefix="$(mktemp -d)"
-          trap 'rm -rf "${prefix}"' EXIT
+          work="$(mktemp -d)"
+          prefix="${work}/global"
+          consumer="${work}/consumer"
+          trap 'rm -rf "${work}"' EXIT
           npm install --global --prefix "${prefix}" @beginningdb/cli@0.1.0
           test "$("${prefix}/bin/bgng" --version)" = "0.1.0"
           test "$("${prefix}/bin/bgdb" --version)" = "0.1.0"
-          npm audit signatures --prefix "${prefix}"
+          mkdir -p "${consumer}"
+          cd "${consumer}"
+          npm init --yes >/dev/null
+          npm install @beginningdb/cli@0.1.0
+          npm audit signatures

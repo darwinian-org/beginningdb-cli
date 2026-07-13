@@ -21,8 +21,8 @@ describe('public npm package metadata', () => {
         registry: 'https://registry.npmjs.org/',
       },
       bin: {
-        bgng: './dist/bin/bgng.js',
-        bgdb: './dist/bin/bgdb.js',
+        bgng: 'dist/bin/bgng.js',
+        bgdb: 'dist/bin/bgdb.js',
       },
     });
     expect(Object.keys(manifest.bin).sort()).toEqual(['bgdb', 'bgng']);
