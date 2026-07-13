@@ -1,0 +1,59 @@
+{
+  "name": "@beginningdb/cli",
+  "version": "0.1.0",
+  "description": "Beginning CLI — transcript workflows, IDE control plane, and direct BeginningDB tools",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/iminds-io/beginningdb-cli.git"
+  },
+  "bugs": {
+    "url": "https://github.com/iminds-io/beginningdb-cli/issues"
+  },
+  "homepage": "https://github.com/iminds-io/beginningdb-cli#readme",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "type": "module",
+  "bin": {
+    "bgng": "./dist/bin/bgng.js",
+    "bgdb": "./dist/bin/bgdb.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "tsc --watch",
+    "test": "bun run test:unit && bun run test:integration",
+    "test:unit": "vitest run test/commands test/services test/utils test/release",
+    "test:integration": "vitest run test/integration",
+    "test:watch": "vitest",
+    "link": "bun run build && npm link",
+    "typecheck": "tsc --noEmit",
+    "verify:package": "node scripts/verify-package.mjs",
+    "smoke:package": "bash scripts/smoke-packed-install.sh",
+    "prepack": "bun run build && bun run verify:package",
+    "verify:release": "bun run typecheck && bun run test && bun run build && bun run verify:package && bun run smoke:package",
+    "docs:dev": "cd docs-docusaurus && bun run start --port 3030 --no-open",
+    "docs:build": "cd docs-docusaurus && bun run typecheck && bun run clear && bun run build",
+    "docs:deploy": "cd docs-docusaurus && bun run build && bun run deploy:pages"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "clipanion": "^3.2.1",
+    "@tobilu/qmd": "^2.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "@types/node": "^22.0.0",
+    "jose": "^6.1.0",
+    "vitest": "^1.0.0"
+  }
+}

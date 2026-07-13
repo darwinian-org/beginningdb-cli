@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tgz
+.env
+.env.*
+.npmrc
+.DS_Store
+
+docs-docusaurus/node_modules/
+docs-docusaurus/build/
+docs-docusaurus/.docusaurus/
+docs-docusaurus/.wrangler/
