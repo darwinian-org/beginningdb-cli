@@ -106,3 +106,84 @@ describe('isNearExpiry', () => {
     expect(isNearExpiry(undefined, new Date())).toBe(false);
   });
 });
+
+describe('refreshGatewaySessionAuth audience continuity', () => {
+  const baseSession = {
+    strategy: 'managed-session' as const,
+    token: 'old-dah-token',
+    tokenExpiresAt: '2026-04-24T07:00:00.000Z',
+    refreshedAt: '2026-04-24T06:55:00.000Z',
+    dahOrigin: 'https://auth.darwiniantools.com',
+    subject: 'user-123',
+  };
+
+  function stubRefresh() {
+    return vi.fn().mockResolvedValue({
+      accessToken: 'new-dah-token',
+      refreshToken: 'new-refresh-token',
+      expiresAt: '2026-04-24T07:15:00.000Z',
+      subject: 'user-123',
+    });
+  }
+
+  function stubSecret() {
+    return vi.fn().mockResolvedValue({
+      strategy: 'managed-session',
+      refreshToken: 'old-refresh-token',
+    });
+  }
+
+  it('refreshes against the audience the session was minted for', async () => {
+    const dahRefresh = stubRefresh();
+
+    await refreshGatewaySessionAuth({
+      session: {
+        ...baseSession,
+        dahResource: 'https://storage.example.test',
+        dahClientId: 'custom-cli',
+      },
+      getRefreshSecret: stubSecret(),
+      dahRefresh,
+    });
+
+    expect(dahRefresh).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'https://auth.darwiniantools.com',
+        resource: 'https://storage.example.test',
+        clientId: 'custom-cli',
+      }),
+    );
+  });
+
+  it('leaves resource and client id unset for sessions stored before overrides existed', async () => {
+    const dahRefresh = stubRefresh();
+
+    await refreshGatewaySessionAuth({
+      session: baseSession,
+      getRefreshSecret: stubSecret(),
+      dahRefresh,
+    });
+
+    const passed = dahRefresh.mock.calls[0]![0] as Record<string, unknown>;
+    expect(passed.resource).toBeUndefined();
+    expect(passed.clientId).toBeUndefined();
+  });
+
+  it('carries the audience forward so the next refresh still matches', async () => {
+    const result = await refreshGatewaySessionAuth({
+      now: () => new Date('2026-04-24T06:58:00.000Z'),
+      session: {
+        ...baseSession,
+        dahResource: 'https://storage.example.test',
+        dahClientId: 'custom-cli',
+      },
+      getRefreshSecret: stubSecret(),
+      dahRefresh: stubRefresh(),
+    });
+
+    expect(result.session).toMatchObject({
+      dahResource: 'https://storage.example.test',
+      dahClientId: 'custom-cli',
+    });
+  });
+});

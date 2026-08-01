@@ -14,6 +14,8 @@ export async function refreshGatewaySessionAuth(input: {
   getRefreshSecret: () => Promise<GatewayRefreshSecretRecord | undefined>;
   dahRefresh: (input: {
     origin: string;
+    resource?: string;
+    clientId?: string;
     refreshToken: string;
   }) => Promise<{
     accessToken: string;
@@ -42,6 +44,8 @@ export async function refreshGatewaySessionAuth(input: {
 
   const refreshed = await input.dahRefresh({
     origin: input.session.dahOrigin,
+    resource: input.session.dahResource,
+    clientId: input.session.dahClientId,
     refreshToken: secret.refreshToken,
   });
 

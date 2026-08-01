@@ -125,6 +125,10 @@ export interface GatewayManagedSessionRecord {
   tokenExpiresAt: string;
   refreshedAt: string;
   dahOrigin: string;
+  /** Audience this session's tokens were minted for. Absent means the shipped default. */
+  dahResource?: string;
+  /** OAuth client the session was opened as. Absent means the shipped default. */
+  dahClientId?: string;
   subject: string;
   email?: string;
 }

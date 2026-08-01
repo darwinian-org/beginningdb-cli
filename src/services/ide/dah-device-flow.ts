@@ -5,7 +5,7 @@ import { BgngError } from '../../types.js';
 
 export const DAH_DEFAULT_ORIGIN = 'https://auth.darwiniantools.com';
 export const DAH_BGDB_CLIENT_ID = 'bgdb-cli';
-export const DAH_BGDB_RESOURCE = 'https://storage.darwiniantools.com';
+export const DAH_BGDB_RESOURCE = 'https://storage.darwinian.dev';
 export const DAH_SCOPE = 'openid email offline_access';
 export const DAH_REDIRECT_URI = 'http://127.0.0.1:8976/callback';
 
@@ -24,6 +24,30 @@ interface DeviceAuthorization {
   verification_uri_complete?: string;
   expires_in: number;
   interval?: number;
+}
+
+/** Endpoint identity for one DAH conversation: where to talk, as whom, for which audience. */
+interface DahClient {
+  origin: string;
+  clientId: string;
+  resource: string;
+  fetchFn: typeof fetch;
+}
+
+export interface DahClientOverrides {
+  origin?: string;
+  clientId?: string;
+  resource?: string;
+  fetchFn?: typeof fetch;
+}
+
+function resolveClient(overrides: DahClientOverrides): DahClient {
+  return {
+    origin: overrides.origin ?? DAH_DEFAULT_ORIGIN,
+    clientId: overrides.clientId ?? DAH_BGDB_CLIENT_ID,
+    resource: overrides.resource ?? DAH_BGDB_RESOURCE,
+    fetchFn: overrides.fetchFn ?? fetch,
+  };
 }
 
 export interface DahLoginResult {
@@ -49,17 +73,16 @@ export interface DahDeviceCodeInfo {
   expiresIn: number;
 }
 
-export async function dahLogin(input: {
-  origin?: string;
-  fetchFn?: typeof fetch;
-  pollIntervalMs?: number;
-  onDeviceCode?: (info: DahDeviceCodeInfo) => void;
-}): Promise<DahLoginResult> {
-  const origin = input.origin ?? DAH_DEFAULT_ORIGIN;
-  const fetchFn = input.fetchFn ?? fetch;
+export async function dahLogin(
+  input: DahClientOverrides & {
+    pollIntervalMs?: number;
+    onDeviceCode?: (info: DahDeviceCodeInfo) => void;
+  },
+): Promise<DahLoginResult> {
+  const client = resolveClient(input);
   const pollIntervalMs = input.pollIntervalMs ?? 5000;
 
-  const deviceAuth = await startDeviceFlow(origin, fetchFn);
+  const deviceAuth = await startDeviceFlow(client);
 
   if (input.onDeviceCode) {
     input.onDeviceCode({
@@ -70,48 +93,38 @@ export async function dahLogin(input: {
     });
   }
 
-  const sessionBearer = await pollUntilApproved(origin, fetchFn, deviceAuth, pollIntervalMs);
+  const sessionBearer = await pollUntilApproved(client, deviceAuth, pollIntervalMs);
 
   const pkce = await createPkcePair();
 
-  const code = await jsonAuthorize(origin, fetchFn, sessionBearer, pkce.challenge);
+  const code = await jsonAuthorize(client, sessionBearer, pkce.challenge);
 
-  const bundle = await exchangeCode(origin, fetchFn, code, pkce.verifier);
+  const bundle = await exchangeCode(client, code, pkce.verifier);
 
   return tokenBundleToResult(bundle);
 }
 
-export async function dahRefresh(input: {
-  origin?: string;
-  refreshToken: string;
-  fetchFn?: typeof fetch;
-}): Promise<DahRefreshResult> {
-  const origin = input.origin ?? DAH_DEFAULT_ORIGIN;
-  const fetchFn = input.fetchFn ?? fetch;
+export async function dahRefresh(
+  input: DahClientOverrides & { refreshToken: string },
+): Promise<DahRefreshResult> {
+  const client = resolveClient(input);
 
-  const body = await tokenRequest(
-    new URL(ENDPOINTS.token, origin),
-    {
-      grant_type: 'refresh_token',
-      client_id: DAH_BGDB_CLIENT_ID,
-      refresh_token: input.refreshToken,
-      resource: DAH_BGDB_RESOURCE,
-    },
-    fetchFn,
-  );
+  const body = await tokenRequest(client, new URL(ENDPOINTS.token, client.origin), {
+    grant_type: 'refresh_token',
+    client_id: client.clientId,
+    refresh_token: input.refreshToken,
+    resource: client.resource,
+  });
 
   return tokenBundleToResult(body);
 }
 
-export async function dahRevoke(input: {
-  origin?: string;
-  refreshToken: string;
-  fetchFn?: typeof fetch;
-}): Promise<void> {
-  const origin = input.origin ?? DAH_DEFAULT_ORIGIN;
-  const fetchFn = input.fetchFn ?? fetch;
+export async function dahRevoke(
+  input: DahClientOverrides & { refreshToken: string },
+): Promise<void> {
+  const client = resolveClient(input);
 
-  const response = await fetchFn(new URL(ENDPOINTS.revoke, origin), {
+  const response = await client.fetchFn(new URL(ENDPOINTS.revoke, client.origin), {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
@@ -119,7 +132,7 @@ export async function dahRevoke(input: {
     },
     body: new URLSearchParams({
       token: input.refreshToken,
-      client_id: DAH_BGDB_CLIENT_ID,
+      client_id: client.clientId,
       token_type_hint: 'refresh_token',
     }).toString(),
   });
@@ -128,60 +141,65 @@ export async function dahRevoke(input: {
   }
 }
 
-async function startDeviceFlow(
-  origin: string,
-  fetchFn: typeof fetch,
-): Promise<DeviceAuthorization> {
-  const response = await fetchFn(new URL(ENDPOINTS.deviceCode, origin), {
+async function startDeviceFlow(client: DahClient): Promise<DeviceAuthorization> {
+  const response = await client.fetchFn(new URL(ENDPOINTS.deviceCode, client.origin), {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({
-      client_id: DAH_BGDB_CLIENT_ID,
+      client_id: client.clientId,
       scope: DAH_SCOPE,
     }),
   });
-  const body = (await response.json()) as Record<string, unknown>;
-  if (typeof body.device_code !== 'string' || typeof body.user_code !== 'string') {
+  const body = await readBody(response);
+  if (!response.ok) {
+    throw new BgngError(failureMessage('DAH device authorization failed', response.status, body));
+  }
+  if (typeof body.json.device_code !== 'string' || typeof body.json.user_code !== 'string') {
     throw new BgngError('DAH device authorization failed: missing device_code or user_code');
   }
-  return body as unknown as DeviceAuthorization;
+  return body.json as unknown as DeviceAuthorization;
 }
 
 async function pollUntilApproved(
-  origin: string,
-  fetchFn: typeof fetch,
+  client: DahClient,
   deviceAuth: DeviceAuthorization,
   intervalMs: number,
 ): Promise<string> {
   const deadline = Date.now() + deviceAuth.expires_in * 1000;
 
   while (Date.now() < deadline) {
-    const response = await fetchFn(new URL(ENDPOINTS.deviceToken, origin), {
+    const response = await client.fetchFn(new URL(ENDPOINTS.deviceToken, client.origin), {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({
         grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-        client_id: DAH_BGDB_CLIENT_ID,
+        client_id: client.clientId,
         device_code: deviceAuth.device_code,
       }),
     });
-    const body = (await response.json()) as Record<string, unknown>;
+    const body = await readBody(response);
 
-    if (typeof body.error === 'string') {
-      if (body.error === 'authorization_pending' || body.error === 'slow_down') {
+    // RFC 8628 signals a still-pending approval as an OAuth error, and servers are
+    // free to send it with a 4xx status. Interpret the error code before the status.
+    if (typeof body.json.error === 'string') {
+      if (body.json.error === 'authorization_pending' || body.json.error === 'slow_down') {
         if (intervalMs > 0) {
           await new Promise(resolve => setTimeout(resolve, intervalMs));
         }
         continue;
       }
-      throw new BgngError(`DAH device authorization denied: ${body.error}`);
+      throw new BgngError(`DAH device authorization denied: ${describeOAuthError(body.json)}`);
+    }
+
+    if (!response.ok) {
+      throw new BgngError(failureMessage('DAH device poll failed', response.status, body));
     }
 
     const sessionToken =
-      typeof body.session_token === 'string'
-        ? body.session_token
-        : typeof body.access_token === 'string'
-          ? body.access_token
+      typeof body.json.session_token === 'string'
+        ? body.json.session_token
+        : typeof body.json.access_token === 'string'
+          ? body.json.access_token
           : undefined;
     if (!sessionToken) {
       throw new BgngError('DAH device poll returned no session token');
@@ -192,30 +210,32 @@ async function pollUntilApproved(
 }
 
 async function jsonAuthorize(
-  origin: string,
-  fetchFn: typeof fetch,
+  client: DahClient,
   sessionBearer: string,
   codeChallenge: string,
 ): Promise<string> {
-  const url = new URL(ENDPOINTS.authorize, origin);
-  url.searchParams.set('client_id', DAH_BGDB_CLIENT_ID);
+  const url = new URL(ENDPOINTS.authorize, client.origin);
+  url.searchParams.set('client_id', client.clientId);
   url.searchParams.set('response_type', 'code');
   url.searchParams.set('redirect_uri', DAH_REDIRECT_URI);
   url.searchParams.set('scope', DAH_SCOPE);
-  url.searchParams.set('resource', DAH_BGDB_RESOURCE);
+  url.searchParams.set('resource', client.resource);
   url.searchParams.set('code_challenge', codeChallenge);
   url.searchParams.set('code_challenge_method', 'S256');
 
-  const response = await fetchFn(url, {
+  const response = await client.fetchFn(url, {
     method: 'GET',
     headers: {
       authorization: `Bearer ${sessionBearer}`,
       accept: 'application/json',
     },
   });
-  const body = (await response.json()) as Record<string, unknown>;
+  const body = await readBody(response);
+  if (!response.ok) {
+    throw new BgngError(failureMessage('DAH authorize failed', response.status, body));
+  }
 
-  const code = extractCodeFromBody(body);
+  const code = extractCodeFromBody(body.json);
   if (!code) {
     throw new BgngError('DAH authorize did not return an authorization code');
   }
@@ -237,31 +257,26 @@ function extractCodeFromBody(body: Record<string, unknown>): string | null {
 }
 
 async function exchangeCode(
-  origin: string,
-  fetchFn: typeof fetch,
+  client: DahClient,
   code: string,
   codeVerifier: string,
 ): Promise<Record<string, unknown>> {
-  return tokenRequest(
-    new URL(ENDPOINTS.token, origin),
-    {
-      grant_type: 'authorization_code',
-      code,
-      code_verifier: codeVerifier,
-      redirect_uri: DAH_REDIRECT_URI,
-      client_id: DAH_BGDB_CLIENT_ID,
-      resource: DAH_BGDB_RESOURCE,
-    },
-    fetchFn,
-  );
+  return tokenRequest(client, new URL(ENDPOINTS.token, client.origin), {
+    grant_type: 'authorization_code',
+    code,
+    code_verifier: codeVerifier,
+    redirect_uri: DAH_REDIRECT_URI,
+    client_id: client.clientId,
+    resource: client.resource,
+  });
 }
 
 async function tokenRequest(
+  client: DahClient,
   url: URL,
   body: Record<string, string>,
-  fetchFn: typeof fetch,
 ): Promise<Record<string, unknown>> {
-  const response = await fetchFn(url, {
+  const response = await client.fetchFn(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/x-www-form-urlencoded',
@@ -269,7 +284,58 @@ async function tokenRequest(
     },
     body: new URLSearchParams(body).toString(),
   });
-  return (await response.json()) as Record<string, unknown>;
+  const parsed = await readBody(response);
+  if (!response.ok) {
+    throw new BgngError(failureMessage('DAH token request failed', response.status, parsed));
+  }
+  return parsed.json;
+}
+
+interface ParsedBody {
+  json: Record<string, unknown>;
+  raw: string;
+}
+
+async function readBody(response: Response): Promise<ParsedBody> {
+  let raw = '';
+  try {
+    raw = await response.text();
+  } catch {
+    return { json: {}, raw: '' };
+  }
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { json: parsed as Record<string, unknown>, raw };
+    }
+  } catch {
+    // Not JSON; the raw text is still worth reporting.
+  }
+  return { json: {}, raw };
+}
+
+/** Renders an OAuth error object as `code: description`, or just `code`. */
+function describeOAuthError(body: Record<string, unknown>): string {
+  const code = typeof body.error === 'string' ? body.error : '';
+  const description = typeof body.error_description === 'string' ? body.error_description : '';
+  if (code && description) {
+    return `${code}: ${description}`;
+  }
+  return code || description;
+}
+
+/**
+ * Builds a failure message that keeps whatever the server said. An OAuth error
+ * object is preferred; otherwise a short excerpt of the raw body is attached, so
+ * a non-JSON gateway error is not reduced to a bare status code.
+ */
+function failureMessage(prefix: string, status: number, body: ParsedBody): string {
+  const described = describeOAuthError(body.json);
+  if (described) {
+    return `${prefix} (${status}): ${described}`;
+  }
+  const excerpt = body.raw.trim().slice(0, 200);
+  return excerpt ? `${prefix} (${status}): ${excerpt}` : `${prefix} (${status})`;
 }
 
 function tokenBundleToResult(
