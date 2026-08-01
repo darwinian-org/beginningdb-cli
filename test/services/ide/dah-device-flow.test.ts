@@ -20,8 +20,8 @@ function deviceCodeResponse() {
     JSON.stringify({
       device_code: 'device-code-123',
       user_code: 'ABCD-1234',
-      verification_uri: 'https://auth.darwiniantools.com/device',
-      verification_uri_complete: 'https://auth.darwiniantools.com/device?user_code=ABCD-1234',
+      verification_uri: 'https://auth-staging-main.darwinian.dev/device',
+      verification_uri_complete: 'https://auth-staging-main.darwinian.dev/device?user_code=ABCD-1234',
       expires_in: 600,
       interval: 5,
     }),
@@ -71,11 +71,11 @@ function jwtTokenResponse(claims: Record<string, unknown>) {
 }
 
 describe('DAH device-flow service', () => {
-  const origin = 'https://auth.darwiniantools.com';
+  const origin = 'https://auth-staging-main.darwinian.dev';
   const claims = {
-    iss: 'https://auth.darwiniantools.com/api/auth',
+    iss: 'https://auth-staging-main.darwinian.dev/api/auth',
     sub: 'dah-user-sub-001',
-    aud: 'https://storage.darwiniantools.com',
+    aud: 'https://storage.darwinian.dev',
     exp: Math.floor(Date.now() / 1000) + 900,
     iat: Math.floor(Date.now() / 1000),
     email: 'test@example.com',
@@ -135,8 +135,8 @@ describe('DAH device-flow service', () => {
 
     expect(onDeviceCode).toHaveBeenCalledWith({
       userCode: 'ABCD-1234',
-      verificationUri: 'https://auth.darwiniantools.com/device',
-      verificationUriComplete: 'https://auth.darwiniantools.com/device?user_code=ABCD-1234',
+      verificationUri: 'https://auth-staging-main.darwinian.dev/device',
+      verificationUriComplete: 'https://auth-staging-main.darwinian.dev/device?user_code=ABCD-1234',
       expiresIn: 600,
     });
   });
@@ -183,7 +183,7 @@ describe('DAH device-flow service', () => {
   it('exports correct DAH constants', () => {
     expect(DAH_BGDB_CLIENT_ID).toBe('bgdb-cli');
     expect(DAH_BGDB_RESOURCE).toBe('https://storage.darwinian.dev');
-    expect(DAH_DEFAULT_ORIGIN).toBe('https://auth.darwiniantools.com');
+    expect(DAH_DEFAULT_ORIGIN).toBe('https://auth-staging-main.darwinian.dev');
   });
 });
 
@@ -195,7 +195,7 @@ function oauthErrorResponse(status: number, error: string, description?: string)
 }
 
 describe('DAH audience and client overrides', () => {
-  const origin = 'https://auth.darwiniantools.com';
+  const origin = 'https://auth-staging-main.darwinian.dev';
   const claims = {
     sub: 'dah-user-sub-001',
     exp: Math.floor(Date.now() / 1000) + 900,
@@ -283,7 +283,7 @@ describe('DAH audience and client overrides', () => {
 });
 
 describe('DAH error surfacing', () => {
-  const origin = 'https://auth.darwiniantools.com';
+  const origin = 'https://auth-staging-main.darwinian.dev';
 
   it('reports the audience rejection DAH actually returned, not a missing-field error', async () => {
     const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()

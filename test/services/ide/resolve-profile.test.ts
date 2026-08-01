@@ -80,7 +80,7 @@ describe('resolveIdeProfile', () => {
         token: 'dah-access-token',
         tokenExpiresAt: '2026-04-24T07:00:00.000Z',
         refreshedAt: '2026-04-24T06:55:00.000Z',
-        dahOrigin: 'https://auth.darwiniantools.com',
+        dahOrigin: 'https://auth-staging-main.darwinian.dev',
         subject: 'user-123',
         email: 'user@example.com',
       }),

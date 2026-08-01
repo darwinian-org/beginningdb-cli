@@ -3,7 +3,7 @@
 
 import { BgngError } from '../../types.js';
 
-export const DAH_DEFAULT_ORIGIN = 'https://auth.darwiniantools.com';
+export const DAH_DEFAULT_ORIGIN = 'https://auth-staging-main.darwinian.dev';
 export const DAH_BGDB_CLIENT_ID = 'bgdb-cli';
 export const DAH_BGDB_RESOURCE = 'https://storage.darwinian.dev';
 export const DAH_SCOPE = 'openid email offline_access';

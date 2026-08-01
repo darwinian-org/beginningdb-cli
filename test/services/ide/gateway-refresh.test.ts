@@ -29,7 +29,7 @@ describe('refreshGatewaySessionAuth', () => {
       token: 'old-dah-token',
       tokenExpiresAt: '2026-04-24T07:00:00.000Z',
       refreshedAt: '2026-04-24T06:55:00.000Z',
-      dahOrigin: 'https://auth.darwiniantools.com',
+      dahOrigin: 'https://auth-staging-main.darwinian.dev',
       subject: 'user-123',
       email: 'user@example.com',
     };
@@ -68,7 +68,7 @@ describe('refreshGatewaySessionAuth', () => {
     });
 
     expect(dahRefresh).toHaveBeenCalledWith({
-      origin: 'https://auth.darwiniantools.com',
+      origin: 'https://auth-staging-main.darwinian.dev',
       refreshToken: 'old-refresh-token',
     });
   });
@@ -79,7 +79,7 @@ describe('refreshGatewaySessionAuth', () => {
       token: 'old-dah-token',
       tokenExpiresAt: '2026-04-24T07:00:00.000Z',
       refreshedAt: '2026-04-24T06:55:00.000Z',
-      dahOrigin: 'https://auth.darwiniantools.com',
+      dahOrigin: 'https://auth-staging-main.darwinian.dev',
       subject: 'user-123',
     };
 
@@ -113,7 +113,7 @@ describe('refreshGatewaySessionAuth audience continuity', () => {
     token: 'old-dah-token',
     tokenExpiresAt: '2026-04-24T07:00:00.000Z',
     refreshedAt: '2026-04-24T06:55:00.000Z',
-    dahOrigin: 'https://auth.darwiniantools.com',
+    dahOrigin: 'https://auth-staging-main.darwinian.dev',
     subject: 'user-123',
   };
 
@@ -148,7 +148,7 @@ describe('refreshGatewaySessionAuth audience continuity', () => {
 
     expect(dahRefresh).toHaveBeenCalledWith(
       expect.objectContaining({
-        origin: 'https://auth.darwiniantools.com',
+        origin: 'https://auth-staging-main.darwinian.dev',
         resource: 'https://storage.example.test',
         clientId: 'custom-cli',
       }),

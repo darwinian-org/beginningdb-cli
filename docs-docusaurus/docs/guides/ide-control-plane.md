@@ -57,7 +57,7 @@ Gateway managed session:
 
 ```bash
 bgng ide login --profile staging
-bgng ide login --profile staging --dah-origin https://auth.darwiniantools.com
+bgng ide login --profile staging --dah-origin https://auth-staging-main.darwinian.dev
 ```
 
 ## Open and diagnose

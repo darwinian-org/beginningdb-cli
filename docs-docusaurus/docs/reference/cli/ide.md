@@ -37,7 +37,7 @@ Org workspace profiles discovered from a gateway use `id == workspaceId == files
 bgng ide login --profile local-dev --token "Bearer ..."
 bgng ide login --profile staging --token "DAH access token"
 bgng ide login --profile staging
-bgng ide login --profile staging --dah-origin https://auth.darwiniantools.com
+bgng ide login --profile staging --dah-origin https://auth-staging-main.darwinian.dev
 ```
 
 Direct profiles require `--token`. Gateway connection profiles use `--token` for a DAH access token; without `--token`, the CLI starts DAH device-flow login and stores a refreshable `managed-session`.
