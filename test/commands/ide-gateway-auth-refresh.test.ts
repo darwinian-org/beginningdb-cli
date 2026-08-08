@@ -40,7 +40,7 @@ beforeEach(async () => {
     token: 'old-dah-token',
     tokenExpiresAt: '2026-04-24T07:00:00.000Z',
     refreshedAt: '2026-04-24T06:55:00.000Z',
-    dahOrigin: 'https://auth.darwiniantools.com',
+    dahOrigin: 'https://auth-staging-main.darwinian.dev',
     subject: 'user-123',
     email: 'user@example.com',
   });
@@ -66,7 +66,7 @@ describe('bgng ide auth refresh gateway mode', () => {
         token: 'new-dah-token',
         tokenExpiresAt: '2026-04-24T07:15:00.000Z',
         refreshedAt: '2026-04-24T06:58:00.000Z',
-        dahOrigin: 'https://auth.darwiniantools.com',
+        dahOrigin: 'https://auth-staging-main.darwinian.dev',
         subject: 'user-123',
         email: 'user@example.com',
       },

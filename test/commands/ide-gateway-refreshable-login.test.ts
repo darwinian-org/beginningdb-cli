@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 
 const dahMocks = vi.hoisted(() => ({
   dahLogin: vi.fn(),
-  DAH_DEFAULT_ORIGIN: 'https://auth.darwiniantools.com',
+  DAH_DEFAULT_ORIGIN: 'https://auth-staging-main.darwinian.dev',
 }));
 
 vi.mock('../../src/services/ide/dah-device-flow.js', () => ({
@@ -14,7 +14,7 @@ vi.mock('../../src/services/ide/dah-device-flow.js', () => ({
   dahRevoke: vi.fn(),
   DAH_DEFAULT_ORIGIN: dahMocks.DAH_DEFAULT_ORIGIN,
   DAH_BGDB_CLIENT_ID: 'bgdb-cli',
-  DAH_BGDB_RESOURCE: 'https://storage.darwiniantools.com',
+  DAH_BGDB_RESOURCE: 'https://storage.darwinian.dev',
   DAH_SCOPE: 'openid email offline_access',
   DAH_REDIRECT_URI: 'http://127.0.0.1:8976/callback',
 }));
@@ -68,7 +68,7 @@ describe('bgng ide login DAH device-flow gateway bootstrap', () => {
     expect(exitCode).toBe(0);
     expect(dahMocks.dahLogin).toHaveBeenCalledWith(
       expect.objectContaining({
-        origin: 'https://auth.darwiniantools.com',
+        origin: 'https://auth-staging-main.darwinian.dev',
       })
     );
 
@@ -79,7 +79,7 @@ describe('bgng ide login DAH device-flow gateway bootstrap', () => {
           token: 'dah-access-token',
           tokenExpiresAt: '2026-04-24T07:15:00.000Z',
           refreshedAt: expect.any(String),
-          dahOrigin: 'https://auth.darwiniantools.com',
+          dahOrigin: 'https://auth-staging-main.darwinian.dev',
           subject: 'user-123',
           email: 'user@example.com',
         },

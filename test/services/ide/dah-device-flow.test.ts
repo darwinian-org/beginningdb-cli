@@ -20,8 +20,8 @@ function deviceCodeResponse() {
     JSON.stringify({
       device_code: 'device-code-123',
       user_code: 'ABCD-1234',
-      verification_uri: 'https://auth.darwiniantools.com/device',
-      verification_uri_complete: 'https://auth.darwiniantools.com/device?user_code=ABCD-1234',
+      verification_uri: 'https://auth-staging-main.darwinian.dev/device',
+      verification_uri_complete: 'https://auth-staging-main.darwinian.dev/device?user_code=ABCD-1234',
       expires_in: 600,
       interval: 5,
     }),
@@ -71,11 +71,11 @@ function jwtTokenResponse(claims: Record<string, unknown>) {
 }
 
 describe('DAH device-flow service', () => {
-  const origin = 'https://auth.darwiniantools.com';
+  const origin = 'https://auth-staging-main.darwinian.dev';
   const claims = {
-    iss: 'https://auth.darwiniantools.com/api/auth',
+    iss: 'https://auth-staging-main.darwinian.dev/api/auth',
     sub: 'dah-user-sub-001',
-    aud: 'https://storage.darwiniantools.com',
+    aud: 'https://storage.darwinian.dev',
     exp: Math.floor(Date.now() / 1000) + 900,
     iat: Math.floor(Date.now() / 1000),
     email: 'test@example.com',
@@ -108,7 +108,9 @@ describe('DAH device-flow service', () => {
 
     const authorizeCall = fetchFn.mock.calls[3]!;
     expect(authorizeCall[0].toString()).toContain('/api/auth/oauth2/authorize');
-    expect(authorizeCall[0].toString()).toContain('resource=');
+    expect(new URL(authorizeCall[0].toString()).searchParams.get('resource')).toBe(
+      'https://storage.darwinian.dev',
+    );
     expect(authorizeCall[1]?.headers).toMatchObject({
       authorization: 'Bearer opaque-device-session-bearer',
     });
@@ -133,8 +135,8 @@ describe('DAH device-flow service', () => {
 
     expect(onDeviceCode).toHaveBeenCalledWith({
       userCode: 'ABCD-1234',
-      verificationUri: 'https://auth.darwiniantools.com/device',
-      verificationUriComplete: 'https://auth.darwiniantools.com/device?user_code=ABCD-1234',
+      verificationUri: 'https://auth-staging-main.darwinian.dev/device',
+      verificationUriComplete: 'https://auth-staging-main.darwinian.dev/device?user_code=ABCD-1234',
       expiresIn: 600,
     });
   });
@@ -180,7 +182,160 @@ describe('DAH device-flow service', () => {
 
   it('exports correct DAH constants', () => {
     expect(DAH_BGDB_CLIENT_ID).toBe('bgdb-cli');
-    expect(DAH_BGDB_RESOURCE).toBe('https://storage.darwiniantools.com');
-    expect(DAH_DEFAULT_ORIGIN).toBe('https://auth.darwiniantools.com');
+    expect(DAH_BGDB_RESOURCE).toBe('https://storage.darwinian.dev');
+    expect(DAH_DEFAULT_ORIGIN).toBe('https://auth-staging-main.darwinian.dev');
+  });
+});
+
+function oauthErrorResponse(status: number, error: string, description?: string) {
+  return new Response(
+    JSON.stringify({ error, ...(description === undefined ? {} : { error_description: description }) }),
+    { status, headers: { 'content-type': 'application/json' } },
+  );
+}
+
+describe('DAH audience and client overrides', () => {
+  const origin = 'https://auth-staging-main.darwinian.dev';
+  const claims = {
+    sub: 'dah-user-sub-001',
+    exp: Math.floor(Date.now() / 1000) + 900,
+    email: 'test@example.com',
+  };
+
+  it('sends an overridden resource to authorize and token exchange', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(deviceCodeResponse())
+      .mockResolvedValueOnce(approvedPollResponse())
+      .mockResolvedValueOnce(authorizeCodeResponse())
+      .mockResolvedValueOnce(jwtTokenResponse(claims));
+
+    await dahLogin({
+      origin,
+      fetchFn,
+      pollIntervalMs: 0,
+      resource: 'https://storage.example.test',
+    });
+
+    const authorizeUrl = new URL(fetchFn.mock.calls[2]![0].toString());
+    expect(authorizeUrl.searchParams.get('resource')).toBe('https://storage.example.test');
+
+    const exchangeBody = fetchFn.mock.calls[3]![1]?.body as string;
+    expect(new URLSearchParams(exchangeBody).get('resource')).toBe('https://storage.example.test');
+  });
+
+  it('sends an overridden client id to every endpoint in the login flow', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(deviceCodeResponse())
+      .mockResolvedValueOnce(approvedPollResponse())
+      .mockResolvedValueOnce(authorizeCodeResponse())
+      .mockResolvedValueOnce(jwtTokenResponse(claims));
+
+    await dahLogin({ origin, fetchFn, pollIntervalMs: 0, clientId: 'custom-cli' });
+
+    expect(JSON.parse(fetchFn.mock.calls[0]![1]?.body as string).client_id).toBe('custom-cli');
+    expect(JSON.parse(fetchFn.mock.calls[1]![1]?.body as string).client_id).toBe('custom-cli');
+    expect(new URL(fetchFn.mock.calls[2]![0].toString()).searchParams.get('client_id')).toBe('custom-cli');
+    expect(new URLSearchParams(fetchFn.mock.calls[3]![1]?.body as string).get('client_id')).toBe('custom-cli');
+  });
+
+  it('honours resource and client id overrides on refresh', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(jwtTokenResponse(claims));
+
+    await dahRefresh({
+      origin,
+      refreshToken: 'dah-refresh-token-001',
+      fetchFn,
+      resource: 'https://storage.example.test',
+      clientId: 'custom-cli',
+    });
+
+    const body = new URLSearchParams(fetchFn.mock.calls[0]![1]?.body as string);
+    expect(body.get('resource')).toBe('https://storage.example.test');
+    expect(body.get('client_id')).toBe('custom-cli');
+  });
+
+  it('honours a client id override on revoke', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    await dahRevoke({
+      origin,
+      refreshToken: 'dah-refresh-token-001',
+      fetchFn,
+      clientId: 'custom-cli',
+    });
+
+    const body = new URLSearchParams(fetchFn.mock.calls[0]![1]?.body as string);
+    expect(body.get('client_id')).toBe('custom-cli');
+  });
+
+  it('defaults to the shipped audience when no override is given', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(jwtTokenResponse(claims));
+
+    await dahRefresh({ origin, refreshToken: 'r', fetchFn });
+
+    expect(new URLSearchParams(fetchFn.mock.calls[0]![1]?.body as string).get('resource')).toBe(
+      'https://storage.darwinian.dev',
+    );
+  });
+});
+
+describe('DAH error surfacing', () => {
+  const origin = 'https://auth-staging-main.darwinian.dev';
+
+  it('reports the audience rejection DAH actually returned, not a missing-field error', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        oauthErrorResponse(400, 'invalid_target', 'Client is not allowed to request this resource'),
+      );
+
+    const error = await dahRefresh({ origin, refreshToken: 'r', fetchFn }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    expect(message).toContain('invalid_target');
+    expect(message).toContain('Client is not allowed to request this resource');
+    expect(message).not.toContain('missing access_token');
+  });
+
+  it('surfaces a token error during code exchange', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(deviceCodeResponse())
+      .mockResolvedValueOnce(approvedPollResponse())
+      .mockResolvedValueOnce(authorizeCodeResponse())
+      .mockResolvedValueOnce(oauthErrorResponse(400, 'invalid_grant', 'code expired'));
+
+    const error = await dahLogin({ origin, fetchFn, pollIntervalMs: 0 }).catch((e: unknown) => e);
+
+    expect((error as Error).message).toContain('invalid_grant');
+    expect((error as Error).message).toContain('code expired');
+  });
+
+  it('surfaces a device authorization error instead of a missing-field error', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(oauthErrorResponse(401, 'invalid_client', 'Unknown client bgdb-cli'));
+
+    const error = await dahLogin({ origin, fetchFn, pollIntervalMs: 0 }).catch((e: unknown) => e);
+
+    const message = (error as Error).message;
+    expect(message).toContain('invalid_client');
+    expect(message).toContain('Unknown client bgdb-cli');
+    expect(message).not.toContain('missing device_code');
+  });
+
+  it('still reports missing access_token when the response is 200 but malformed', async () => {
+    const fetchFn = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ token_type: 'Bearer' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+    const error = await dahRefresh({ origin, refreshToken: 'r', fetchFn }).catch((e: unknown) => e);
+
+    expect((error as Error).message).toContain('missing access_token');
   });
 });

@@ -133,6 +133,8 @@ export class IdeLoginCommand extends IdeBaseCommand {
   profile = Option.String('--profile', { required: true });
   token = Option.String('--token');
   dahOrigin = Option.String('--dah-origin');
+  dahResource = Option.String('--dah-resource');
+  dahClientId = Option.String('--dah-client-id');
 
   async execute(): Promise<number> {
     const existing = readIdeProfiles().find(candidate => candidate.id === this.profile);
@@ -159,6 +161,8 @@ export class IdeLoginCommand extends IdeBaseCommand {
           const origin = this.dahOrigin ?? DAH_DEFAULT_ORIGIN;
           const result = await dahLogin({
             origin,
+            resource: this.dahResource,
+            clientId: this.dahClientId,
             onDeviceCode: info => {
               this.context.stdout.write(`\nOpen your browser: ${info.verificationUri}\n`);
               this.context.stdout.write(`Enter code: ${info.userCode}\n\n`);
@@ -166,12 +170,16 @@ export class IdeLoginCommand extends IdeBaseCommand {
             },
           });
 
+          // Only an explicit override is recorded. Pinning the default here would
+          // freeze this session's audience against any later change to it.
           await writeGatewaySession(this.profile, {
             strategy: 'managed-session',
             token: result.accessToken,
             tokenExpiresAt: result.expiresAt,
             refreshedAt: new Date().toISOString(),
             dahOrigin: origin,
+            ...(this.dahResource === undefined ? {} : { dahResource: this.dahResource }),
+            ...(this.dahClientId === undefined ? {} : { dahClientId: this.dahClientId }),
             subject: result.subject,
             email: result.email,
           });
@@ -483,11 +491,7 @@ export class IdeAuthRefreshCommand extends IdeBaseCommand {
         const refreshed = await refreshGatewaySessionAuth({
           session,
           getRefreshSecret: async () => await getGatewayRefreshSecret(sessionProfileId),
-          dahRefresh: async input =>
-            dahRefresh({
-              origin: input.origin,
-              refreshToken: input.refreshToken,
-            }),
+          dahRefresh,
         });
 
         await writeGatewaySession(sessionProfileId, refreshed.session);
@@ -551,9 +555,14 @@ export class IdeAuthClearCommand extends IdeBaseCommand {
       const secret = await getGatewayRefreshSecret(profile.id);
       if (secret?.strategy === 'managed-session') {
         const session = await getGatewaySession(profile.id);
-        const origin = session?.strategy === 'managed-session' ? session.dahOrigin : DAH_DEFAULT_ORIGIN;
+        const managed = session?.strategy === 'managed-session' ? session : undefined;
+        const origin = managed?.dahOrigin ?? DAH_DEFAULT_ORIGIN;
         try {
-          await dahRevoke({ origin, refreshToken: secret.refreshToken });
+          await dahRevoke({
+            origin,
+            clientId: managed?.dahClientId,
+            refreshToken: secret.refreshToken,
+          });
         } catch {
           // revocation is best-effort; clear local state regardless
         }
@@ -591,11 +600,7 @@ async function loadGatewaySessionForDiscovery(profileId: string) {
   const refreshed = await refreshGatewaySessionAuth({
     session,
     getRefreshSecret: async () => await getGatewayRefreshSecret(profileId),
-    dahRefresh: async input =>
-      dahRefresh({
-        origin: input.origin,
-        refreshToken: input.refreshToken,
-      }),
+    dahRefresh,
   });
   await writeGatewaySession(profileId, refreshed.session);
   if (refreshed.secret) {
