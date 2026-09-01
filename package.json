@@ -51,9 +51,9 @@
     "@tobilu/qmd": "^2.0.0"
   },
   "devDependencies": {
-    "typescript": "^5.4.0",
-    "@types/node": "^22.0.0",
+    "typescript": "^7.0.2",
+    "@types/node": "^26.4.0",
     "jose": "^6.1.0",
-    "vitest": "^1.0.0"
+    "vitest": "^4.1.11"
   }
 }
